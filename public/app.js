@@ -2895,14 +2895,52 @@
   }
 
   const rmTint = (name) => `rm-tint-${[...name].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 4}`;
-  // Bookmark: saves through the same saved options as everywhere else. Made-up profiles only for now: real people
-  // can only be saved from the assistant's results (the save needs the assistant's reference for them).
+  // Bookmark: saves through the same saved options as everywhere else. Made-up profiles by their demo id; real people
+  // with personSave below (by their private handle).
   function rmSaveIcon(kind, id, firstName) {
     const name = esc(firstName);
     if (!me.user) return `<a class="rm-save" href="/signin?next=${encodeURIComponent(location.pathname)}" aria-label="Sign in to save ${name}" title="Sign in to save">${rmIcon("bookmark", 20)}</a>`;
     if (!isRenter()) return "";
     const savedId = savedIndex.get(`${kind}:${id}`);
     return `<button class="rm-save" type="button" data-action="demo-save" data-style="icon" data-kind="${kind}" data-target="${esc(id)}" data-name="${name}"${savedId ? ` data-saved="${esc(savedId)}"` : ""} aria-pressed="${!!savedId}" aria-label="Save ${name}" title="${savedId ? "Saved. Click to remove." : "Save. Nobody is told."}">${rmIcon("bookmark", 20, !!savedId)}</button>`;
+  }
+
+  // Saving a real person: the browser never has their id, so the save sends their private handle (made for this
+  // renter only) and the server says which people are saved (c.savedId on their card). style "icon" is the card's
+  // bookmark; otherwise a Save button (Details). Nobody is told.
+  function personSave(c, key, style) {
+    if (!isRenter() || c.demo || !c.handle) return "";
+    const name = esc(c.firstName);
+    const attrs = `type="button" data-action="person-save" data-key="${esc(key)}" data-style="${style}" aria-pressed="${!!c.savedId}"`;
+    if (style === "icon")
+      return `<button class="rm-save" ${attrs} aria-label="Save ${name}" title="${c.savedId ? "Saved. Click to remove." : "Save. Nobody is told."}">${rmIcon("bookmark", 20, !!c.savedId)}</button>`;
+    return `<button class="btn btn-quiet" ${attrs} title="${c.savedId ? "Saved. Click to remove." : "A bookmark for you. Nobody is told."}">${c.savedId ? "Saved ✓" : "Save"}</button>`;
+  }
+  async function togglePersonSave(button) {
+    const key = button.dataset.key;
+    const c = chatCards.get(key);
+    if (!c) return;
+    button.disabled = true;
+    const wasSaved = !!c.savedId;
+    try {
+      if (wasSaved) await api(`/api/assistant/saved/${encodeURIComponent(c.savedId)}`, { method: "DELETE" });
+      const d = wasSaved ? null : await api("/api/assistant/saved", { method: "POST", body: { kind: "person", handle: c.handle } });
+      c.savedId = wasSaved ? null : d.savedId || null;
+      toast(wasSaved ? "Removed from saved." : "Saved. Find it under Saved in your account menu.");
+    } catch (e) {
+      button.disabled = false;
+      if (e.status === 401) return showView(errorView(e));
+      return toast(e.message);
+    }
+    // On Saved, a removed person leaves the list; Vibe's own cards are redrawn from the server.
+    if (location.pathname === "/saved") {
+      document.getElementById("details")?.close();
+      return render(false);
+    }
+    const style = button.dataset.style;
+    document.querySelectorAll(`[data-action="person-save"][data-key="${CSS.escape(key)}"]`).forEach((b) => (b.outerHTML = personSave(c, key, b.dataset.style)));
+    document.querySelector(`[data-action="person-save"][data-key="${CSS.escape(key)}"][data-style="${style}"]`)?.focus();
+    if (document.getElementById("chat-log")) reloadChat();
   }
 
   // The main button: Say hey (the same introduction and request as before), Respond, Message, or the status.
@@ -2944,7 +2982,7 @@
             ${tags.length ? `<ul class="rm-tags" aria-label="${d && d.lifestyle && d.lifestyle.length ? "Lifestyle" : "What you have in common"}">${tags.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
             <div class="rm-row">${rmPrimary(c, key)}</div>
           </div>
-          ${c.demo ? rmSaveIcon("person", c.id, c.firstName) : ""}
+          ${c.demo ? rmSaveIcon("person", c.id, c.firstName) : personSave(c, key, "icon")}
         </article>
       </li>`;
   }
@@ -3699,11 +3737,12 @@
       return `<li class="mini-card is-gone"><p class="small muted">${s.kind === "room" ? "This room is no longer listed." : "This person is no longer looking for roommates."}</p>${unsaveButton(s.savedId)}</li>`;
     }
     if (s.kind === "person") {
-      // A demo person shows their initials and opens the same Details as everywhere else.
+      // A person shows their initials and opens the same Details as everywhere else (a real person's comes with their
+      // private handle, so Say hey works from here too).
       return `
         <li class="mini-card${s.demo ? " is-demo" : ""}">
-          <div class="mini-top">${s.demo ? personAvatar(s, { small: true }) : `<span class="avatar-pic avatar-sm" aria-hidden="true">${esc(initials(s.firstName))}</span>`}<span class="name">${esc(s.firstName)}</span>${s.demo ? demoPersonTag : ""}${s.sample ? `<span class="tag">Sample</span>` : ""}</div>
-          <div class="mini-actions">${s.demo ? `<button class="btn btn-small btn-quiet" type="button" data-action="person-details" data-key="${esc(key)}">Details</button>` : ""}${unsaveButton(s.savedId)}</div>
+          <div class="mini-top">${s.demo ? personAvatar(s, { small: true }) : `<span class="avatar-pic avatar-sm" aria-hidden="true">${esc(initials(s.firstName))}</span>`}<span class="name">${esc(s.firstName)}</span>${s.demo ? demoPersonTag : ""}${s.sample ? `<span class="tag">Sample</span>` : ""}${requestBadge(s.request)}</div>
+          <div class="mini-actions">${s.demo || s.handle ? `<button class="btn btn-small btn-quiet" type="button" data-action="person-details" data-key="${esc(key)}">Details</button>` : ""}${unsaveButton(s.savedId)}</div>
         </li>`;
     }
     const u = s.unit;
@@ -4567,12 +4606,13 @@
         : `<p class="small muted">None: your lifestyle answers match.</p>`
       : `<p class="small muted">${c.differenceCount ? `${plural(c.differenceCount, "lifestyle answer differs", "lifestyle answers differ")}. Talk them through before deciding.` : "None: your lifestyle answers match."}</p>`;
     let actions = "";
-    const connect = key.startsWith("rm:") ? "Say hey" : "Connect";
+    const connect = key.startsWith("rm:") || key.startsWith("saved:") ? "Say hey" : "Connect";
     if (c.demo) actions = `${demoSaveButton("person", c.id)}<button class="btn" type="button" data-action="connect-open" data-key="${esc(key)}">${connect} (preview)</button>`;
     else if (!r) actions = `<button class="btn" type="button" data-action="connect-open" data-key="${esc(key)}">${connect}</button>`;
     else if (r.status === "pending" && r.direction === "out") actions = `<button class="btn btn-quiet" type="button" data-action="req-withdraw" data-id="${esc(r.id)}">Cancel request</button>`;
     else if (r.status === "pending") actions = `<button class="btn btn-quiet" type="button" data-action="req-decline" data-id="${esc(r.id)}">Decline</button><button class="btn" type="button" data-action="req-accept" data-id="${esc(r.id)}">Accept</button>`;
     else if (r.status === "accepted") actions = `<button class="btn" type="button" data-action="messages-open" data-id="${esc(r.id)}" data-name="${esc(c.firstName)}">Message</button>`;
+    if (!c.demo) actions = personSave(c, key, "button") + actions;
     return `
       <div class="person-head big">
         ${personAvatar(c)}
@@ -4672,6 +4712,9 @@
     if (document.getElementById("rm-grid")) rmRefresh();
     if (key && key.startsWith("vibe:")) rmReload();
     else if (key && key.startsWith("rm:") && chat && document.getElementById("chat-log")) reloadChat();
+    // On Saved: the person's card shows the new request status too.
+    const savedItem = key && key.startsWith("saved:") ? document.querySelector(`.rm-saved [data-key="${CSS.escape(key)}"]`)?.closest("li") : null;
+    if (savedItem && chatCards.get(key)) savedItem.outerHTML = savedCard(chatCards.get(key));
     const dialog = document.getElementById("details");
     if (dialog.open && dialog.dataset.person && chatCards.get(dialog.dataset.person)) dialog.querySelector(".details-body").innerHTML = personDetailsHtml(chatCards.get(dialog.dataset.person), dialog.dataset.person);
     loadRequests();
@@ -5448,6 +5491,7 @@
       else if (a === "rm-filters-clear") clearRmFilters();
       else if (a === "demo-switch") switchDemo(action);
       else if (a === "demo-save") toggleDemoSave(action);
+      else if (a === "person-save") togglePersonSave(action);
       else if (a === "demo-on-map") showOnListingMap(action.dataset.id);
       else if (a === "demo-cleanup") cleanupDemo();
       else if (a === "ai-switch" || a === "ai-resume" || a === "ai-check") aiAdminAction(a, action);

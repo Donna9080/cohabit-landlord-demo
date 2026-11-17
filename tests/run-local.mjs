@@ -523,7 +523,8 @@ try {
   check("A real renter never gets a generated or stock photo (no photo field on real people)", r.data.roommates.every((p) => !("photo" in p) && !("avatar" in p)) && !JSON.stringify(r.data).includes("demo-faces"));
   const mateText = JSON.stringify(r.data);
   const mateLeaks = ["Renter B", "t_renter", "budget_", "sleep_schedule", "cleanliness", "user_id", "999", "\"id\""].filter((k) => mateText.includes(k));
-  check("Roommate result has no last name, ids, budget figures or raw answers (B didn't choose to share details)", mateLeaks.length === 0 && seenB.details === null && seenB.differences === null && /^h_[A-Za-z0-9_-]+$/.test(seenB.handle) && Object.keys(seenB).sort().join() === "details,differenceCount,differences,email,firstName,fits,handle,highlights,mainMiss,request,sample,score,theyShare,youShare", mateLeaks.join(",") + " " + Object.keys(seenB).sort().join());
+  // savedId is the viewer's own bookmark id (null until they save B), never B's id.
+  check("Roommate result has no last name, ids, budget figures or raw answers (B didn't choose to share details)", mateLeaks.length === 0 && seenB.details === null && seenB.differences === null && /^h_[A-Za-z0-9_-]+$/.test(seenB.handle) && seenB.savedId === null && Object.keys(seenB).sort().join() === "details,differenceCount,differences,email,firstName,fits,handle,highlights,mainMiss,request,sample,savedId,score,theyShare,youShare", mateLeaks.join(",") + " " + Object.keys(seenB).sort().join());
   r = await api("/api/renter/roommates", { as: renterB });
   check("Renter B sees Renter A without an email (A did not share it)", r.data.roommates.length === 1 && r.data.roommates[0].email === null);
   r = await api("/api/renter/roommates?user_id=t_renter_b&share_email=1", { as: rater });
@@ -936,6 +937,39 @@ try {
     check("Connect: landlords can't use it (403)", r.status === 403);
     r = await api("/api/roommates/requests", { method: "POST", as: chatMate, body: { handle: handleFor(mm, "Test"), intro: "Hi! TEST intro from Mia." }, origin: "https://evil.example" });
     check("Connect: requests from another site are blocked (403)", r.status === 403);
+
+    // Saving real people from Roommates: by their private handle, under the same rules as seeing them; nobody is told.
+    // These add a dozen writes for Mia, so her write limit (30 a minute) is reset before and after, as elsewhere.
+    d1(`DELETE FROM app_rate_limits WHERE key = 'w:u:t_chat_mate'`);
+    r = await api("/api/renter/roommates", { as: chatMate });
+    mm = r.data.roommates;
+    check("For you: every real person says whether you saved them (nobody yet), still without ids", mm.length >= 2 && mm.every((p) => p.savedId === null) && !/t_mate_|t_renter_/.test(JSON.stringify(r.data)));
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: handleFor(mm, "Bartholomew") } });
+    const savedBart = r.data.saved?.find((s) => s.kind === "person" && s.firstName === "Bartholomew");
+    check("Roommates: save a real person by their handle (201) and get the saved id back; no request is made", r.status === 201 && typeof r.data.savedId === "string" && savedBart?.savedId === r.data.savedId && savedBart.available === true && reqCount("1=1") === 0);
+    check("Saved shows them as For you does: a fresh handle for Details and Say hey, details because both share, no ids", /^h_/.test(savedBart.handle) && savedBart.details?.area === "Waltham" && savedBart.differences.length > 0 && savedBart.fits.length > 0 && savedBart.score >= 60 && savedBart.email === null && !/t_mate_|t_renter_|"userId"/.test(JSON.stringify(r.data.saved)));
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: handleFor(mm, "Test") } });
+    const savedTest = r.data.saved?.find((s) => s.kind === "person" && s.firstName === "Test");
+    check("Someone saved who doesn't share their details stays private on Saved (an email only because they chose to share it)", r.status === 201 && savedTest?.details === null && savedTest.differences === null && savedTest.email === renterB.email);
+    r = await api("/api/renter/roommates", { as: chatMate });
+    check("For you marks the saved people with their saved ids", r.data.roommates.find((p) => p.firstName === "Bartholomew")?.savedId === savedBart.savedId && r.data.roommates.find((p) => p.firstName === "Test")?.savedId === savedTest.savedId);
+    r = await api("/api/assistant/saved", { as: chatMate });
+    check("The saved-ids list never gives the browser a real person's user id", r.data.saved.filter((s) => s.kind === "person").length >= 2 && r.data.saved.filter((s) => s.kind === "person").every((s) => s.targetId === null) && !/t_mate_|t_renter_/.test(JSON.stringify(r.data)));
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: handleFor(mm, "Bartholomew").slice(0, -4) + "AAAA" } });
+    const tamperedSave = r.status;
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: await makeHandle(env, "t_outsider", "t_mate_b") } });
+    const othersSave = r.status;
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: await makeHandle(env, "t_chat_mate", "t_chat_mate") } });
+    check("Saving refuses a tampered handle, one made for another renter, and yourself (404)", tamperedSave === 404 && othersSave === 404 && r.status === 404);
+    r = await api("/api/assistant/saved", { method: "POST", as: chatMate, body: { kind: "person", handle: await makeHandle(env, "t_chat_mate", "t_mate_hidden") } });
+    check("Only people who chose to be found can be saved (409)", r.status === 409 && r.data.error === "gone");
+    r = await api("/api/assistant/saved", { method: "POST", as: chatPal, body: { kind: "person", handle: await makeHandle(env, "t_chat_pal", "t_mate_b") } });
+    check("Saving people needs your own roommate matching on (409)", r.status === 409 && r.data.error === "opt_in_required");
+    const unsaveBart = await api(`/api/assistant/saved/${savedBart.savedId}`, { method: "DELETE", as: chatMate });
+    const unsaveTest = await api(`/api/assistant/saved/${savedTest.savedId}`, { method: "DELETE", as: chatMate });
+    r = await api("/api/renter/roommates", { as: chatMate });
+    check("Removing a saved person works, and For you shows them unsaved again", unsaveBart.status === 200 && unsaveTest.status === 200 && r.data.roommates.every((p) => p.savedId === null));
+    d1(`DELETE FROM app_rate_limits WHERE key = 'w:u:t_chat_mate'`);
 
     r = await api("/api/roommates/requests", { method: "POST", as: chatMate, body: { handle: handleFor(mm, "Test"), intro: "Hi! TEST intro from Mia." } });
     const toB = r.data.request?.id;

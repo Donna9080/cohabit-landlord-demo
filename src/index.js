@@ -525,11 +525,17 @@ async function handleApi(request, env, url) {
       .bind(user.id)
       .all();
     const others = results.map((r) => ({ userId: r.user_id, prefs: r, firstName: firstNameOf(r.name), email: r.share_email ? r.email : null, sample: !!r.sample }));
-    const requests = await requestsByPerson(db, user.id);
+    const [requests, { results: savedRows }] = await Promise.all([
+      requestsByPerson(db, user.id),
+      db.prepare(`SELECT id, target_id FROM saved_options WHERE user_id = ?1 AND kind = 'person'`).bind(user.id).all(),
+    ]);
+    // savedId: the renter's bookmark for this person, if any (its own id, so the card can show it and remove it).
+    const savedId = new Map(savedRows.map((s) => [s.target_id, s.id]));
     const roommates = await Promise.all(
-      rankedMatches(mine, others).map(({ o, score, shared }) =>
-        personView(env, user.id, mine, { ...o, score, fits: shared, misses: score < 90 ? ["Not every lifestyle answer matches. Talk through sleep, guests and chores before deciding."] : [] }, requests)
-      )
+      rankedMatches(mine, others).map(async ({ o, score, shared }) => ({
+        ...(await personView(env, user.id, mine, { ...o, score, fits: shared, misses: score < 90 ? ["Not every lifestyle answer matches. Talk through sleep, guests and chores before deciding."] : [] }, requests)),
+        savedId: savedId.get(o.userId) || null,
+      }))
     );
     return reply({ roommates, optedIn: true, youShare: !!mine.share_profile });
   }

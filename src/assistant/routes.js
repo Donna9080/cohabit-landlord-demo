@@ -5,8 +5,9 @@
 //   POST   /api/assistant/memory          change or forget an answer, or mark it must-have / flexible (no AI call)
 //   POST   /api/assistant/clear           delete the chat and what it learned (saved options stay)
 //   POST   /api/assistant/actions/<id>    confirm or dismiss a confirmation card
-//   GET    /api/assistant/saved           what the renter saved (ids only), for the Save buttons on other pages
-//   POST   /api/assistant/saved           save a room or person from a reply, the results or a demo card
+//   GET    /api/assistant/saved           what the renter saved (ids only; never a real person's id), for Save buttons
+//   POST   /api/assistant/saved           save a room or person from a reply, the results, a Roommates card (by the
+//                                         person's private handle) or a demo card; returns the saved id too
 //   DELETE /api/assistant/saved/<id>      remove a saved option
 //   POST   /api/assistant/demo            turn Demo mode on or off (fictional listings and people, see demo-data.js)
 //
@@ -17,14 +18,14 @@
 import { HttpError, readJson, rateLimit } from "../http.js";
 import { LISTING_FIELDS, activeListings, listingMapper } from "../listings.js";
 import { createInterest, loadPreferences, savePreferences } from "../profile.js";
-import { firstNameOf, scoreRoommate } from "../roommates.js";
+import { firstNameOf, scoreRoommate, topShared } from "../roommates.js";
 import { InvalidInput, isUnitId, parseChatText, parseFirstName, parseInterest, parsePreferences } from "../validate.js";
 import { AiUnavailable, MODELS, aiConfigured, aiProvider, allowedNumbers, groundReply, modelFor, runAiTurn } from "./ai.js";
 import { CHAT_REQUESTS_PER_REPLY, aiBlock, aiBudget, aiSettings, countRequests, pauseStatement, requestsToday, setSetting } from "../ai/budget.js";
 import { keyStatus, modelsFor } from "../ai/openrouter.js";
 import { BASIC_INTRO, CONSIDERATIONS, describeAnswer, describeRoommates, describeRooms, nextQuestion, question, understand } from "./basic.js";
 import { LABELS, STRICTNESS_FIELDS, applyUpdates, displayValue, isRequired, memoryFacts, mergedPreferences, missingBasics, parseMemory, profileChanges } from "./memory.js";
-import { demoPersonView, personView, requestsByPerson } from "../connections.js";
+import { demoPersonView, personView, readHandle, requestsByPerson } from "../connections.js";
 import { DEMO_LISTINGS, DEMO_PEOPLE, demoDataOn, demoListing, demoPerson, isDemoId } from "./demo-data.js";
 import { BRANDEIS, kmBetween, searchRoommates, searchRooms } from "./search.js";
 
@@ -228,15 +229,20 @@ async function hydrate(db, env, user, messages, savedRows) {
   for (const s of savedRows) (s.kind === "room" ? unitIds : personIds).add(s.target_id);
 
   const json = (set) => JSON.stringify([...set]);
-  const demoMine = [...personIds].some(isDemoId) ? await loadPreferences(db, user.id) : null;
-  const [units, people, actions, mine, interests, saved] = await Promise.all([
+  // Your own answers: demo people are compared with them, and you only see real renters while your own roommate
+  // matching is on (same rule as /api/renter/roommates).
+  const mine = personIds.size ? await loadPreferences(db, user.id) : null;
+  const seeReal = !!mine?.roommate_visible && [...personIds].some((id) => !isDemoId(id));
+  const [units, people, actions, interests, saved, requests] = await Promise.all([
     unitIds.size
       ? db.prepare(`SELECT ${LISTING_FIELDS} FROM units WHERE status = 'active' AND id IN (SELECT value FROM json_each(?1))`).bind(json(unitIds)).all()
       : { results: [] },
-    personIds.size
+    seeReal
       ? db
           .prepare(
-            `SELECT p.user_id, p.share_email, u.name, u.email, (u.id LIKE 'sample-%') AS sample FROM match_preferences p JOIN "user" u ON u.id = p.user_id
+            `SELECT p.user_id, p.budget_min, p.budget_max, p.move_in_month, p.area, p.sleep_schedule, p.cleanliness, p.noise, p.guests,
+               p.pets, p.smoking, p.chores, p.share_email, p.share_profile, u.name, u.email, (u.id LIKE 'sample-%') AS sample
+             FROM match_preferences p JOIN "user" u ON u.id = p.user_id
              WHERE p.roommate_visible = 1 AND u.account_type = 'renter' AND p.user_id IN (SELECT value FROM json_each(?1))`
           )
           .bind(json(personIds))
@@ -245,13 +251,21 @@ async function hydrate(db, env, user, messages, savedRows) {
     actionIds.size
       ? db.prepare(`SELECT id, kind, payload, status FROM assistant_actions WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(user.id, json(actionIds)).all()
       : { results: [] },
-    personIds.size ? db.prepare(`SELECT roommate_visible FROM match_preferences WHERE user_id = ?1`).bind(user.id).first() : null,
     unitIds.size ? db.prepare(`SELECT unit_id FROM unit_interests WHERE renter_user_id = ?1`).bind(user.id).all() : { results: [] },
     db.prepare(`SELECT id, kind, target_id FROM saved_options WHERE user_id = ?1`).bind(user.id).all(),
+    seeReal ? requestsByPerson(db, user.id) : new Map(),
   ]);
   const unitById = new Map(units.results.map((u) => [u.id, listingMapper(env)(u)]));
-  // You only see other renters while your own roommate matching is on (same rule as /api/renter/roommates).
-  const personById = new Map(mine?.roommate_visible ? people.results.map((p) => [p.user_id, p]) : []);
+  // A real person as on For you: a private handle (so Details and Say hey work from here too), budget, area and
+  // lifestyle only when both of you share them, an email only if they chose to share it. Never their id.
+  const personById = new Map(
+    await Promise.all(
+      people.results.map(async (p) => [
+        p.user_id,
+        await personView(env, user.id, mine, { userId: p.user_id, prefs: p, firstName: firstNameOf(p.name), score: null, fits: [], sample: !!p.sample, email: p.share_email ? p.email : null }, requests),
+      ])
+    )
+  );
   const sent = new Set(interests.results.map((i) => i.unit_id));
   const savedId = new Map(saved.results.map((s) => [`${s.kind}:${s.target_id}`, s.id]));
 
@@ -265,7 +279,7 @@ async function hydrate(db, env, user, messages, savedRows) {
       // The full fictional profile, so Details works the same here as on every other page.
       const p = demoPerson(it.targetId);
       return p
-        ? { ...base, available: true, ...demoPersonView(demoMine, { userId: p.id, prefs: p, firstName: p.firstName, about: p.about, score: it.score ?? null, fits: it.fits || [] }), misses: base.misses }
+        ? { ...base, available: true, ...demoPersonView(mine, { userId: p.id, prefs: p, firstName: p.firstName, about: p.about, score: it.score ?? null, fits: it.fits || [] }), misses: base.misses }
         : { ...base, available: false };
     }
     if (it.kind === "room") {
@@ -275,9 +289,7 @@ async function hydrate(db, env, user, messages, savedRows) {
         : { ...base, available: false };
     }
     const p = personById.get(it.targetId);
-    return p
-      ? { ...base, available: true, firstName: firstNameOf(p.name), score: it.score ?? null, email: p.share_email ? p.email : null, sample: !!p.sample }
-      : { ...base, available: false };
+    return p ? { ...base, available: true, ...p, score: it.score ?? null, fits: base.fits, highlights: topShared(base.fits), misses: base.misses } : { ...base, available: false };
   };
   const actionById = new Map(actions.results.map((a) => [a.id, a]));
   const action = (id) => {
@@ -850,6 +862,21 @@ async function saveOption({ request, env, db, user }) {
       const m = merged.prefs ? scoreRoommate(merged.prefs, p) : null;
       it = { kind: "person", ref: "", targetId: p.id, fits: m?.eligible ? m.shared : [], misses: [], score: m?.eligible ? m.score : null };
     }
+  } else if (body?.kind === "person" && typeof body.handle === "string") {
+    // From a Roommates card or Details: the person's private handle (made for this renter only; the browser never has
+    // their id). The same rules as seeing them on For you: your own roommate matching is on, and they chose to be
+    // found. What you share and the score are worked out here, never taken from the request. Nobody is told.
+    const mine = await loadPreferences(db, user.id);
+    if (!mine?.roommate_visible) throw new HttpError(409, "opt_in_required", "Turn on roommate matching first, so you can see and save people.");
+    const targetId = await readHandle(env, user.id, body.handle);
+    if (!targetId || targetId === user.id) throw new HttpError(404, "not_found", "This person isn't available to save.");
+    const p = await db
+      .prepare(`SELECT p.* FROM match_preferences p JOIN "user" u ON u.id = p.user_id WHERE p.user_id = ?1 AND p.roommate_visible = 1 AND u.account_type = 'renter'`)
+      .bind(targetId)
+      .first();
+    if (!p) throw new HttpError(409, "gone", "This person is no longer looking for roommates.");
+    const m = scoreRoommate(mine, p);
+    it = { kind: "person", ref: "", targetId, fits: m.eligible ? m.shared : [], misses: [], score: m.eligible ? m.score : null };
   } else if (body?.kind === "room" || body?.kind === "person") {
     // From the results panel. Fits and misses are worked out again here, never taken from the request.
     const { memory } = await loadThread(db, user.id, env);
@@ -884,7 +911,9 @@ async function saveOption({ request, env, db, user }) {
     )
     .bind(crypto.randomUUID(), user.id, it.kind, it.targetId, JSON.stringify({ ref: it.ref, fits: it.fits, misses: it.misses, score: it.score }), Date.now())
     .run();
-  return { saved: true };
+  // The saved option's id (an existing one if this was saved before), so a page can mark the card saved.
+  const row = await db.prepare(`SELECT id FROM saved_options WHERE user_id = ?1 AND kind = ?2 AND target_id = ?3`).bind(user.id, it.kind, it.targetId).first();
+  return { saved: true, id: row?.id || null };
 }
 
 // ── Router ───────────────────────────────────────────────────────────────────
@@ -948,11 +977,13 @@ export async function handleAssistant({ request, env, db, user, path, method, re
 
   if (path === "/api/assistant/saved" && method === "GET") {
     const { results } = await db.prepare(`SELECT id, kind, target_id FROM saved_options WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 30`).bind(user.id).all();
-    return reply({ saved: results.map((s) => ({ id: s.id, kind: s.kind, targetId: s.target_id, demo: isDemoId(s.target_id) })) });
+    // A real person's user id never goes to the browser: which real people are saved comes with their cards instead.
+    const shown = (s) => (s.kind === "person" && !isDemoId(s.target_id) ? null : s.target_id);
+    return reply({ saved: results.map((s) => ({ id: s.id, kind: s.kind, targetId: shown(s), demo: isDemoId(s.target_id) })) });
   }
   if (path === "/api/assistant/saved" && method === "POST") {
-    await saveOption(ctx);
-    return reply(await pageState(db, env, user).then((s) => ({ saved: s.saved })), 201);
+    const { id } = await saveOption(ctx);
+    return reply(await pageState(db, env, user).then((s) => ({ saved: s.saved, savedId: id })), 201);
   }
   const savedMatch = path.match(/^\/api\/assistant\/saved\/([^/]+)$/);
   if (savedMatch && method === "DELETE") {
