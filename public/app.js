@@ -443,7 +443,7 @@
   };
   const homeFor = (type) => (type === "landlord" ? "/landlord" : type === "renter" ? "/assistant" : "/welcome");
 
-  // ── Renter sign-up and setup ("Gen Z mode", same palette as the home page; styles under .ob-* in styles.css) ──
+  // ── Renter sign-up and setup (one centered card in the calm design; styles under .ob-* in styles.css) ──
   // Where people come back to: "Keep exploring" on sign-in and sign-up, the end of renter setup and "Finish later"
   // all go back to the page the visitor came from. It's remembered in this browser for a day, so it survives the
   // Google redirect and the email confirmation link opening in another tab.
@@ -512,9 +512,12 @@
   }
 
   const obArrow = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+  // The coHabit mark, the same on every page: the navy house tile (the favicon's house) and the name.
+  const brandLogo = (cls) =>
+    `<a class="${cls} brand-logo" href="/" aria-label="coHabit, home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><use href="#i-house" /></svg></span><span class="brand-name" aria-hidden="true">coHabit</span></a>`;
   const obHeader = (step) => `
       <header class="ob-top">
-        <a class="ob-logo" href="/" aria-label="coHabit, home">co<span class="ob-logo-h" aria-hidden="true">H</span><span class="sr-only">H</span>abit</a>
+        ${brandLogo("ob-logo")}
         ${step ? `<span class="ob-step">Step ${step} of 2</span>` : ""}
       </header>`;
   const obGoogle = (next, primary, action = "sign-in") =>
@@ -1120,16 +1123,6 @@
     inputEl.focus();
   }
 
-  // The home page's photo: free under the Unsplash License, loaded from Unsplash's image servers (like demo photos).
-  const HOME_PHOTO = {
-    src: "https://images.unsplash.com/photo-1714978444599-83c666dbd7b7",
-    page: "https://unsplash.com/photos/a-group-of-people-sitting-around-a-table-eating-pizza-o_uWKLAoYsk",
-    by: "Vitaly Gariev",
-    profile: "https://unsplash.com/@silverkblack",
-    alt: "Housemates sharing pizza and chatting around the coffee table in their living room",
-  };
-  const homePhotoUrl = (w) => `${HOME_PHOTO.src}?auto=format&fit=crop&w=${w}&q=70`;
-
   // "List your place" on the home page goes into the existing landlord flow: visitors sign up as a landlord (the
   // choice is remembered), landlords add a unit, and signed-in people without an account type choose one first.
   // Renters don't see it (their account can't list).
@@ -1142,106 +1135,49 @@
     return { href: "/signup?as=landlord", path: "landlord" };
   }
 
-  // The home page's own header and menu (the shared top bar is hidden there). Same destinations as everywhere else.
-  function homeNavItems() {
-    const u = me.user;
-    const role = u && u.accountType;
-    const items = [];
-    if (role === "renter") items.push(["/assistant", "Assistant"], ["/renter", "Matches"], ["/renter#requests-heading", "Messages"], ["/account", "Profile"]);
-    else if (role === "landlord") items.push(["/landlord", "Dashboard"], ["/landlord", "Requests"], ["/account", "Profile"]);
-    else if (u) items.push(["/welcome", "Get started"], ["/account", "Profile"]);
-    if (u && u.isAdmin) items.push(["/admin", "Admin"]);
-    return items;
-  }
-  function homeHeader() {
-    const u = me.user;
-    const items = homeNavItems();
-    const links = items.map(([href, label]) => `<a class="h-link" href="${href}">${label}</a>`).join("");
-    const list = homeListPlace();
-    const listLink = (cls) => (list ? `<a class="${cls}" href="${list.href}"${list.path ? ` data-path="${list.path}"` : ""}>List your place</a>` : "");
-    const feedback = `<button class="h-icon-btn" type="button" data-action="survey-open" aria-haspopup="dialog" aria-label="Quick check-in: share feedback" title="Quick check-in"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#i-feedback" /></svg></button>`;
-    const account = u
-      ? `<a class="h-who" href="/account" title="Your account: ${esc(u.email)}"><span class="h-avatar" aria-hidden="true">${esc(initials(u.name || u.email))}</span><span class="sr-only">Your profile</span></a><button class="h-out" type="button" data-action="sign-out">Sign out</button>`
-      : `<a class="h-in" href="/signin">Sign in</a>`;
-    return `
-      <header class="h-top">
-        <a class="h-logo" href="/" aria-label="coHabit, home">co<span class="h-logo-h" aria-hidden="true">H</span><span class="sr-only">H</span>abit</a>
-        ${items.length ? `<nav class="h-nav" aria-label="Main">${links}</nav>` : ""}
-        <div class="h-actions">${feedback}${listLink("h-list")}${account}</div>
-        ${listLink("h-list h-list-phone")}
-        <button class="h-menu-btn" type="button" data-action="home-menu" aria-expanded="false" aria-controls="h-menu" aria-label="Menu">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>
-        </button>
-      </header>
-      <div class="h-menu" id="h-menu" hidden>
-        ${items.length ? `<nav aria-label="Menu">${links}</nav>` : ""}
-        <div class="h-menu-foot${items.length ? "" : " is-only"}">
-          ${listLink("h-menu-item")}
-          <button class="h-menu-item" type="button" data-action="survey-open" aria-haspopup="dialog">Quick check-in</button>
-          ${u ? `<button class="h-menu-item h-menu-out" type="button" data-action="sign-out">Sign out</button>` : `<a class="h-menu-item" href="/signin">Sign in</a>`}
-        </div>
-      </div>`;
-  }
-
   // ── Public pages ─────────────────────────────────────────────────────────────
-  // Home: "Gen Z mode" from the Figma home screen. Styles live under .h-page in styles.css, so no other page changes.
+  // Home: "What can I help with?" and three cards, one per thing this person can do next (the same destinations as
+  // before: renters their matches, Vibe and rooms; landlords their dashboard and a new unit; visitors listings, renter
+  // sign-up and "List your place"), then How it works. The shared header and footer, like every other page.
   function home() {
     const u = me.user;
     const role = u && u.accountType;
     const first = u ? esc((u.name || "").split(" ")[0] || "there") : "";
-    // Two sections on one scrolling page: .h-first (header, hero, photo, purple strip; about one laptop screen) and
-    // .h-section (How it works, then the footer).
-    // The main button goes where each person finds their match ("List your place" in the header covers listing).
-    const cta =
+    const list = homeListPlace();
+    const card = (href, icon, tone, title, text, path) => `
+      <li><a class="h-card" href="${href}"${path ? ` data-path="${path}"` : ""}>
+        <span class="h-card-icon h-tone-${tone}" aria-hidden="true">${rmIcon(icon, 20)}</span>
+        <span class="h-card-title">${title}<span class="h-card-arrow" aria-hidden="true">${rmIcon("arrow", 18)}</span></span>
+        <span class="h-card-text">${text}</span>
+      </a></li>`;
+    const cards =
       role === "renter"
-        ? { href: "/renter", label: "Find my match" }
+        ? [card("/rooms", "house", "blue", "Find a room", "Rooms that match your preferences"), card("/roommates", "people", "amber", "Find a roommate", "People who fit how you live"), card("/assistant", "sparkle", "green", "Ask Vibe", "Talk it through, one answer at a time")]
         : role === "landlord"
-          ? { href: "/landlord", label: "Open my dashboard" }
+          ? [card("/landlord", "building", "blue", "Your dashboard", "Your units and interested renters"), card("/landlord/units/new", "plus", "amber", "Add a unit", "List a room in a few steps"), card("/listings", "house", "green", "Browse listings", "See what renters see")]
           : u
-            ? { href: "/welcome", label: "Get started" }
-            : { href: "/signup?as=renter", label: "Find my match", path: "renter" };
-    const arrow = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+            ? [card("/welcome", "user", "blue", "Get started", "Choose renter or landlord"), card("/listings", "house", "amber", "Browse listings", "Rooms across Massachusetts")]
+            : [card("/listings", "house", "blue", "Find a room", "Browse spaces that fit your life"), card("/signup?as=renter", "people", "amber", "Find a roommate", "Meet people you'll click with", "renter"), card(list.href, "building", "green", "List your place", "Reach renters looking now", list.path)];
     const step = (n, title, text) => `<li class="h-step"><span class="h-step-num" aria-hidden="true">${n}</span><h3>${title}</h3><p>${text}</p></li>`;
-    const words = ["Rooms", "Roommates", "Your vibe", "Your people", "Your place", "Massachusetts"];
-    const band = words.map((w) => `<span>${w}</span><span class="h-star">✦</span>`).join("");
-    return {
+    return rmPage({
       title: "Welcome",
-      page: "home",
-      html: `
-      <div class="h-page">
-        <div class="h-first">
-        ${homeHeader()}
+      active: "home",
+      body: `
         <section class="h-hero" aria-labelledby="h-title">
-          <div class="h-hero-text">
-            <p class="h-eyebrow"><span class="h-num" aria-hidden="true">01</span>${u ? `Welcome back, ${first}` : "Find your kind of home."}</p>
-            <h1 class="h-title" id="h-title" tabindex="-1"><span class="h-line">Your people.</span> <span class="h-line">Your <em>place.</em></span></h1>
-            <p class="h-lead">Find rooms and roommates who match how you actually want to live.</p>
-          </div>
-          <figure class="h-photo">
-            <div class="h-photo-frame">
-              <img src="${homePhotoUrl(900)}" srcset="${homePhotoUrl(600)} 600w, ${homePhotoUrl(900)} 900w, ${homePhotoUrl(1300)} 1300w" sizes="(max-width: 900px) 92vw, 50vw" alt="${esc(HOME_PHOTO.alt)}" width="900" height="675" decoding="async" fetchpriority="high" data-home-photo="1" />
-            </div>
-            <span class="h-sticker-good" aria-hidden="true"><strong>Good</strong><small>vibes only</small></span>
-            <span class="h-sticker-pill" aria-hidden="true">Roomies, but make it right →</span>
-            <figcaption class="h-credit">Photo: <a href="${HOME_PHOTO.profile}" target="_blank" rel="noopener noreferrer">${HOME_PHOTO.by}</a> on <a href="${HOME_PHOTO.page}" target="_blank" rel="noopener noreferrer">Unsplash</a></figcaption>
-          </figure>
-          <div class="h-cta-row">
-            <a class="h-cta" href="${cta.href}"${cta.path ? ` data-path="${cta.path}"` : ""}><span>${cta.label}</span><span class="h-cta-arrow">${arrow}</span></a>
-          </div>
+          <p class="h-badge">${rmIcon("sparkle", 15)}<span>${u ? `Welcome back, ${first}` : "Smarter shared living"}</span></p>
+          <h1 class="h-title" id="h-title" tabindex="-1">What can I help with?</h1>
+          <p class="h-lead">Your calm corner for finding a place and meeting people who live the way you do.</p>
+          <ul class="h-cards" role="list">${cards.join("")}</ul>
         </section>
-        <div class="h-band" aria-hidden="true"><div class="h-band-track">${band}${band}</div></div>
-        </div>
         <section class="h-section" aria-labelledby="h-how">
-          <p class="h-eyebrow"><span class="h-num" aria-hidden="true">02</span>How it works</p>
-          <h2 class="h-h2" id="h-how">Less scrolling. <em>Better fits.</em></h2>
+          <h2 class="h-h2" id="h-how">How it works</h2>
           <ol class="h-steps">
-            ${step("1", "Drop your preferences", "Tell us your budget, move-in date, and what home feels like to you.")}
-            ${step("2", "Meet your possible matches", "Explore rooms and roommates that fit, with clear reasons why.")}
+            ${step("1", "Share your preferences", "Your budget, move-in date, and what home feels like to you.")}
+            ${step("2", "Meet your possible matches", "Rooms and roommates that fit, with clear reasons why.")}
             ${step("3", "Make your move", "Say hello or reach out about a room when you're ready.")}
           </ol>
-        </section>
-      </div>`,
-    };
+        </section>`,
+    });
   }
 
   // Keep these two pages in step with ACCOUNTS_SETUP.md ("What is stored where").
@@ -1252,7 +1188,7 @@
       html: `
       <article class="prose">
         <h1 tabindex="-1">Privacy policy</h1>
-        <p class="muted">Last updated November 13, 2026. coHabit is a student project for shared student housing.</p>
+        <p class="muted">Last updated November 27, 2026. coHabit is a student project for shared student housing.</p>
 
         <h2>What we collect</h2>
         <ul>
@@ -1268,7 +1204,7 @@
           <li><strong>To limit abuse:</strong> short-lived request counters that include your IP address. They are deleted within about a day.</li>
         </ul>
         <p>Apart from a unit's optional address, we do not ask for street addresses, phone numbers, government IDs, dates of birth, payment details or health information. Please don't put them in names or descriptions.</p>
-        <p><strong>Photos from Unsplash:</strong> the photo on the home page and the illustrative photos on demo listings load from Unsplash's image servers, which see your IP address and browser like any website. Nothing about you is sent with them. Real listings and everything else load from coHabit. Demo mode itself is saved with a renter's assistant settings; for anyone else it's remembered only in their browser.</p>
+        <p><strong>Photos from Unsplash:</strong> the illustrative photos on demo listings load from Unsplash's image servers, which see your IP address and browser like any website. Nothing about you is sent with them. Real listings and everything else load from coHabit. Demo mode itself is saved with a renter's assistant settings; for anyone else it's remembered only in their browser.</p>
         <p><strong>“Use my location”:</strong> when a renter clicks it, the browser asks for permission. The position is used only in that browser to show nearby listings. It is never sent to coHabit or saved.</p>
 
         <h2>Who can see it</h2>
@@ -2699,9 +2635,9 @@
     }
   }
 
-  // ── Roommates, Rooms, Requests and Saved ("Gen Z mode", 2026-11-14) ─────────────────────────────────────────
-  // These pages share one compact header (logo, Roommates / Rooms, messages, the account menu), a simple footer and
-  // the home page's palette. Styles live under .rm-* in styles.css and apply while <body data-page="people"> is set.
+  // ── Roommates, Rooms, Requests and Saved (2026-11-14; calm design since 2026-11-27) ──────────────────────────
+  // These pages share one compact header (logo, Rooms / Roommates, messages, the menu) and a simple footer, like
+  // every page. Styles live under .rm-* in styles.css and apply while <body data-page="people"> is set.
   // What used to be the long "My matches" page (/renter) is split up, and its old addresses redirect (see route()):
   //   /roommates/for-you, /roommates/explore   possible roommates; For you = the renter's matches (the same results
   //                                            as before), Explore = profiles anyone may browse (Demo mode only so far)
@@ -2719,13 +2655,18 @@
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     send: '<path d="M4.5 12h11"/><path d="M4 4.5l16 7.5-16 7.5 3-7.5Z"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',
+    plus: '<path d="M5 12h14M12 5v14"/>',
   };
   const rmIcon = (name, size = 20, filled = false) =>
     `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${RM_ICONS[name]}</svg>`;
   const rmCurrent = (yes) => (yes ? ' aria-current="page"' : "");
 
   // The account menu: the same destinations as the top bar and the home page's menu, plus Saved, Requests and Demo
-  // mode. Opened by the lime button; Escape or a click outside closes it (toggleHomeMenu).
+  // mode. Opened by the menu button; Escape or a click outside closes it (toggleHomeMenu).
   function rmMenu(active) {
     const u = me.user;
     const role = u && u.accountType;
@@ -2741,7 +2682,7 @@
         (active === "roommates" ? `<button class="rm-menu-item" type="button" data-action="vibe-open" aria-controls="vibe">Ask Vibe</button>` : link("/assistant", "Ask Vibe"));
     else if (role === "landlord") items = link("/landlord", "Dashboard") + link("/account", "Profile &amp; settings");
     else if (u) items = link("/welcome", "Get started") + link("/account", "Profile &amp; settings");
-    else items = link("/signin", "Sign in") + link("/signup?as=renter", "Create an account", ' data-path="renter"');
+    else items = link("/signin", "Sign in") + link("/signup?as=renter", "Create an account", ' data-path="renter"') + link("/signup?as=landlord", "List your place", ' data-path="landlord"');
     if (u && u.isAdmin) items += link("/admin", "Admin");
     return `
       <div class="rm-menu" id="rm-menu" hidden>
@@ -2756,15 +2697,17 @@
       </div>`;
   }
 
-  // The header's two pills: renters and visitors browse Roommates and Rooms; landlords get their dashboard and
+  // The header's two pills: renters and visitors browse Rooms and Roommates; landlords get their dashboard and
   // Listings; someone who hasn't picked an account type gets Get started and Listings (as the old top bar did).
   function rmSwitchLinks() {
     const role = me.user && me.user.accountType;
     if (role === "landlord") return [["/landlord", "Dashboard", "landlord"], ["/listings", "Listings", "rooms"]];
     if (me.user && !role) return [["/welcome", "Get started", "welcome"], ["/listings", "Listings", "rooms"]];
-    return [["/roommates", "Roommates", "roommates"], [isRenter() ? "/rooms" : "/listings", "Rooms", "rooms"]];
+    return [[isRenter() ? "/rooms" : "/listings", "Rooms", "rooms"], ["/roommates", "Roommates", "roommates"]];
   }
 
+  // The one header on every page: the logo, the two pills in the middle, and on the right Demo mode's flag,
+  // messages (renters), Sign in (visitors) and the menu button.
   function rmHeader(active) {
     const u = me.user;
     const renter = isRenter();
@@ -2772,24 +2715,25 @@
     const messages = renter
       ? `<a class="rm-icon-btn" href="/requests/people" aria-label="Messages and roommate requests" title="Messages"${rmCurrent(active === "requests")}>${rmIcon("chat")}<span class="rm-badge" data-rm-badge aria-hidden="true" hidden></span></a>`
       : "";
+    const signIn = u ? "" : `<a class="rm-signin" href="/signin">Sign in</a>`;
     return `
       <header class="rm-top">
-        <a class="rm-logo" href="/" aria-label="coHabit, home">co<span class="rm-logo-h" aria-hidden="true">H</span><span class="sr-only">H</span>abit</a>
+        ${brandLogo("rm-logo")}
         <nav class="rm-switch" aria-label="Browse">
           ${rmSwitchLinks().map(([href, label, key]) => `<a class="rm-switch-link" href="${href}"${rmCurrent(active === key)}>${label}</a>`).join("")}
         </nav>
         <div class="rm-actions">
-          ${flag}${messages}
-          <button class="rm-acct" type="button" data-action="home-menu" aria-expanded="false" aria-controls="rm-menu" aria-label="${u ? `Account menu for ${esc(u.name || u.email)}` : "Account menu"}" title="Account">${rmIcon("user", 21)}</button>
+          ${flag}${messages}${signIn}
+          <button class="rm-acct" type="button" data-action="home-menu" aria-expanded="false" aria-controls="rm-menu" aria-label="${u ? `Account menu for ${esc(u.name || u.email)}` : "Menu"}" title="Menu">${rmIcon("menu", 20)}</button>
           ${rmMenu(active)}
         </div>
       </header>`;
   }
 
-  // ── Gen Z frame for the remaining pages (2026-11-15) ──
+  // ── The same frame for the remaining pages (2026-11-15) ──
   // Listings, landlord pages, account, welcome, admin, legal pages, sample pages and every message or error view get
-  // the same header and a footer with the old footer's links. Their own markup stays; styles under .gz-main
-  // (styles.css) restyle the shared pieces (headings, panels, cards, tables, forms, buttons) only inside this frame.
+  // the same header and a footer with the old footer's links. Their own markup stays; the shared pieces (headings,
+  // panels, cards, tables, forms, buttons) follow the calm design's base styles in styles.css.
   function gzActive() {
     const p = location.pathname;
     if (p === "/listings") return "rooms";
@@ -3835,7 +3779,7 @@
   };
   const requestBadge = (r) => (r && REQUEST_BADGE[`${r.direction}:${r.status}`] ? `<span class="badge-status">${REQUEST_BADGE[`${r.direction}:${r.status}`]}</span>` : "");
 
-  // ── Vibe: the assistant as a panel on the Roommates page ("Gen Z mode", 2026-11-14) ─────────────────────────
+  // ── Vibe: the assistant as a panel on the Roommates page (2026-11-14; calm design since 2026-11-27) ─────────
   // "Ask Vibe" opens the chat in a panel: beside the cards on laptops (they reflow to fit), full screen on phones.
   // It's the same chat as before: the same server, AI and guided fallback, history, limits, Demo mode and
   // confirmation cards. Closing only hides it, so the cards, filters and scroll position stay, and reopening picks
@@ -5707,10 +5651,6 @@
         const chip = box.closest(".rm-pic")?.querySelector(".rm-chip-dark");
         if (chip) chip.textContent = DEMO_PERSON_LABEL;
         return;
-      }
-      if (img instanceof HTMLImageElement && img.dataset.homePhoto) {
-        img.closest(".h-photo")?.classList.add("is-missing");
-        return img.remove();
       }
       if (!(img instanceof HTMLImageElement) || !img.dataset.fallback) return;
       const pic = img.closest(".card-pic");
