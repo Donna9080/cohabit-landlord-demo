@@ -1138,7 +1138,8 @@
   // ── Public pages ─────────────────────────────────────────────────────────────
   // Home: "What can I help with?" and three cards, one per thing this person can do next (the same destinations as
   // before: renters their matches, Vibe and rooms; landlords their dashboard and a new unit; visitors listings, renter
-  // sign-up and "List your place"), then How it works. The shared header and footer, like every other page.
+  // sign-up and "List your place"). The shared header and footer, like every other page; the whole page fits one
+  // screen (.is-home in styles.css), so nothing else goes here.
   function home() {
     const u = me.user;
     const role = u && u.accountType;
@@ -1158,24 +1159,16 @@
           : u
             ? [card("/welcome", "user", "blue", "Get started", "Choose renter or landlord"), card("/listings", "house", "amber", "Browse listings", "Rooms across Massachusetts")]
             : [card("/listings", "house", "blue", "Find a room", "Browse spaces that fit your life"), card("/signup?as=renter", "people", "amber", "Find a roommate", "Meet people you'll click with", "renter"), card(list.href, "building", "green", "List your place", "Reach renters looking now", list.path)];
-    const step = (n, title, text) => `<li class="h-step"><span class="h-step-num" aria-hidden="true">${n}</span><h3>${title}</h3><p>${text}</p></li>`;
     return rmPage({
       title: "Welcome",
       active: "home",
+      cls: "is-home",
       body: `
         <section class="h-hero" aria-labelledby="h-title">
           <p class="h-badge">${rmIcon("sparkle", 15)}<span>${u ? `Welcome back, ${first}` : "Smarter shared living"}</span></p>
           <h1 class="h-title" id="h-title" tabindex="-1">What can I help with?</h1>
           <p class="h-lead">Your calm corner for finding a place and meeting people who live the way you do.</p>
           <ul class="h-cards" role="list">${cards.join("")}</ul>
-        </section>
-        <section class="h-section" aria-labelledby="h-how">
-          <h2 class="h-h2" id="h-how">How it works</h2>
-          <ol class="h-steps">
-            ${step("1", "Share your preferences", "Your budget, move-in date, and what home feels like to you.")}
-            ${step("2", "Meet your possible matches", "Rooms and roommates that fit, with clear reasons why.")}
-            ${step("3", "Make your move", "Say hello or reach out about a room when you're ready.")}
-          </ol>
         </section>`,
     });
   }
@@ -2755,12 +2748,12 @@
       </footer>`;
 
   // One frame for these pages. The shared top bar and footer are hidden while it shows.
-  const rmPage = ({ title, active, body, mount, side = "", vibe = false, after = null }) => ({
+  const rmPage = ({ title, active, body, mount, side = "", vibe = false, after = null, cls = "" }) => ({
     title,
     page: "people",
     vibe,
     after,
-    html: `<div class="rm-page">${rmHeader(active)}<div class="rm-main">${body}</div>${rmFooter()}</div>${side}`,
+    html: `<div class="rm-page${cls ? ` ${cls}` : ""}">${rmHeader(active)}<div class="rm-main">${body}</div>${rmFooter()}</div>${side}`,
     mount: () => {
       if (isRenter() && mount !== loadRequests) api("/api/roommates/requests").then((d) => setRmBadge(d.incoming.length)).catch(() => {});
       if (mount) mount();

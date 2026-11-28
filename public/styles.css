@@ -1269,25 +1269,33 @@ body[data-page="setup"] .site-footer a[href="/listings"], body[data-page="setup"
   .rm-signin { padding: 0 13px; }
 }
 
-/* ── Home: "What can I help with?" ───────────────────────────────────────────────────────────────────────── */
-.h-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block: clamp(28px, 8vh, 96px) 24px; }
+/* ── Home: "What can I help with?" on one screen ─────────────────────────────────────────────────────────────
+   The header, the hero and the footer share the screen: the page is the screen's height, the hero sits centered in
+   the space between header and footer, and the space around its pieces follows the screen's height. Text never
+   shrinks for this; on a screen too short for everything, the page simply scrolls, so nothing is cut off. */
+.rm-page.is-home { min-height: 100vh; min-height: 100dvh; }
+.is-home .rm-main { display: flex; flex-direction: column; justify-content: center; padding-block: clamp(6px, 3.2vh, 40px); }
+.is-home .rm-foot { padding-block: clamp(8px, 2.2vh, 20px); }
+.h-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .h-badge {
-  display: inline-flex; align-items: center; gap: 8px; margin: 0 0 20px; padding: 6px 14px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 8px; margin: 0 0 clamp(6px, 2.4vh, 22px); padding: 6px 14px; border-radius: 999px;
   background: var(--tone-blue); color: var(--tone-blue-ink); font-size: 12.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .h-title { margin: 0; font-size: clamp(36px, 7vw, 60px); font-weight: 600; line-height: 1.08; letter-spacing: -0.035em; }
-.h-lead { margin: 18px 0 0; max-width: 46ch; font-size: clamp(17px, 2.2vw, 19px); line-height: 1.6; color: var(--sub); }
+.h-lead { margin: clamp(4px, 2vh, 18px) 0 0; max-width: 46ch; font-size: clamp(17px, 2.2vw, 19px); line-height: 1.6; color: var(--sub); }
 .h-cards {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: min(100%, 800px); margin: 40px 0 0; padding: 0; list-style: none; text-align: left;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.6vh, 14px); width: min(100%, 800px);
+  margin: clamp(10px, 4.6vh, 44px) 0 0; padding: 0; list-style: none; text-align: left;
 }
 .h-cards > li { display: flex; min-width: 0; }
 .h-card {
-  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 20px; background: var(--white); border: 1px solid var(--border);
-  border-radius: 20px; color: var(--text); text-decoration: none; box-shadow: var(--shadow); transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s;
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: clamp(12px, 2.4vh, 20px) 20px; background: var(--white);
+  border: 1px solid var(--border); border-radius: 20px; color: var(--text); text-decoration: none; box-shadow: var(--shadow);
+  transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s;
 }
 .h-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
 .h-card:focus-visible { border-radius: 20px; }
-.h-card-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 14px; border-radius: 12px; }
+.h-card-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: clamp(6px, 1.6vh, 14px); border-radius: 12px; }
 .h-tone-blue { background: var(--tone-blue); color: var(--tone-blue-ink); }
 .h-tone-amber { background: var(--tone-amber); color: var(--tone-amber-ink); }
 .h-tone-green { background: var(--tone-green); color: var(--tone-green-ink); }
@@ -1295,16 +1303,8 @@ body[data-page="setup"] .site-footer a[href="/listings"], body[data-page="setup"
 .h-card-arrow { display: grid; color: var(--sub); transition: transform 0.15s; }
 .h-card:hover .h-card-arrow { transform: translateX(2px); color: var(--text); }
 .h-card-text { font-size: 15px; line-height: 1.45; color: var(--sub); }
-.h-section { padding-block: 40px 16px; }
-.h-h2 { margin: 0 0 18px; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; text-align: center; }
-.h-steps { display: grid; gap: 14px; margin: 0 auto; padding: 0; list-style: none; max-width: 980px; }
-.h-step { display: flex; flex-direction: column; gap: 6px; padding: 22px; border: 1px solid var(--border); border-radius: 20px; background: var(--white); }
-.h-step h3 { margin: 8px 0 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
-.h-step p { margin: 0; color: var(--sub); font-size: 15px; line-height: 1.55; }
-.h-step-num { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--subtle); color: var(--text); font-size: 14px; font-weight: 600; }
 @media (min-width: 720px) {
   .h-cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  .h-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .h-card, .h-card-arrow { transition: none; }
@@ -1574,7 +1574,7 @@ body[data-page="people"] #app > .notice, body[data-page="genz"] #app > .notice {
 .rm-panel .req, .rm-panel .request, .rm-panel .rows li, .rm-panel .contacted li { background: #fcfbf9; border-radius: 14px; }
 /* Phones: the home page's cards become compact rows (icon, then title and text). */
 @media (max-width: 719px) {
-  .h-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon title" "icon text"; column-gap: 14px; row-gap: 2px; align-items: center; padding: 16px; }
+  .h-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon title" "icon text"; column-gap: 14px; row-gap: 2px; align-items: center; padding: clamp(10px, 1.6vh, 16px) 16px; }
   .h-card-icon { grid-area: icon; margin: 0; }
   .h-card-title { grid-area: title; }
   .h-card-text { grid-area: text; }
@@ -1588,3 +1588,11 @@ body[data-page="people"] #app > .notice, body[data-page="genz"] #app > .notice {
 .choice.is-last { border-color: var(--border-strong); }
 .choice-badge { background: var(--subtle); color: var(--text); }
 .eyebrow { color: var(--muted); }
+/* Phones: the home page centers its content in the space left, so the room around each piece can be smaller (text
+   sizes stay the same). */
+@media (max-width: 719px) {
+  .is-home .rm-main { padding-block: clamp(6px, 1.2vh, 20px); }
+  .is-home .h-badge { margin-bottom: clamp(6px, 1.6vh, 16px); }
+  .is-home .h-lead { margin-top: clamp(4px, 1.4vh, 14px); }
+  .is-home .h-cards { margin-top: clamp(10px, 2.8vh, 28px); }
+}
